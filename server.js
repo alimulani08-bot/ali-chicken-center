@@ -13,7 +13,14 @@ const PORT = Number(process.env.PORT || 3000);
 const db = new Database(path.join(__dirname, "shop.sqlite"));
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
-
+// Add quantity range fields to existing products table
+const productColumns = db.prepare("PRAGMA table_info(products)").all();
+if (!productColumns.some(c => c.name === "min_quantity")) {
+  db.exec("ALTER TABLE products ADD COLUMN min_quantity REAL NOT NULL DEFAULT 0.5");
+}
+if (!productColumns.some(c => c.name === "max_quantity")) {
+  db.exec("ALTER TABLE products ADD COLUMN max_quantity REAL NOT NULL DEFAULT 10");
+}
 db.exec(`
 CREATE TABLE IF NOT EXISTS admins (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -92,10 +99,18 @@ const shop = {
   address: process.env.SHOP_ADDRESS || "",
   upiId: process.env.UPI_ID || "",
   upiPayeeName: process.env.UPI_PAYEE_NAME || "Ali Chicken Centre",
-  deliveryFee: Number(process.env.DELIVERY_FEE || 40),
+  deliveryFee: Number(process.env.DELIVERY_FEE || 20),
   minOrder: Number(process.env.MIN_ORDER || 0)
 };
-const safeProduct = p => ({ id:p.id, name:p.name, description:p.description, price:p.price, unit:p.unit });
+const safeProduct = p => ({
+  id: p.id,
+  name: p.name,
+  description: p.description,
+  price: p.price,
+  unit: p.unit,
+  min_quantity: p.min_quantity,
+  max_quantity: p.max_quantity
+});
 function adminOnly(req,res,next){ if(req.session.adminId) return next(); return res.status(401).json({error:"Admin login required"}); }
 function cleanText(v,max=160){ return String(v ?? "").trim().slice(0,max); }
 function validPhone(v){ return /^[0-9+\-\s]{8,16}$/.test(v); }
@@ -125,8 +140,18 @@ app.post("/api/orders", (req,res)=>{
   for(const item of items){
     const product=getProduct.get(Number(item.productId));
     const quantity=Number(item.quantity);
-    if(!product || !Number.isFinite(quantity) || quantity<=0 || quantity>30)
-      return res.status(400).json({error:"A product or quantity is invalid. Please refresh your cart."});
+    if(
+  !product ||
+  !Number.isFinite(quantity) ||
+  quantity < product.min_quantity ||
+  quantity > product.max_quantity
+) {
+  return res.status(400).json({
+    error: product
+      ? `${product.name}: allowed quantity is ${product.min_quantity} to ${product.max_quantity} ${product.unit}.`
+      : "A product is invalid. Please refresh your cart."
+  });
+}
     const line=Math.round(product.price*quantity*100)/100;
     subtotal+=line;
     resolved.push({product,quantity,line});
@@ -180,6 +205,33 @@ app.patch("/api/admin/orders/:id",adminOnly,(req,res)=>{
   res.json({ok:true});
 });
 app.post("/api/admin/products",adminOnly,(req,res)=>{
+  const name=cleanText(req.body?.name,100);
+  const description=cleanText(req.body?.description,300);
+  const price=Number(req.body?.price);
+  const unit=cleanText(req.body?.unit,12)||"kg";
+  const minQuantity=Number(req.body?.min_quantity);
+  const maxQuantity=Number(req.body?.max_quantity);
+  const allowedUnits=["kg","gram","piece","dozen"];
+
+  if(!name || !Number.isFinite(price) || price<0 || price>100000)
+    return res.status(400).json({error:"Enter a valid product name and price."});
+
+  if(!allowedUnits.includes(unit))
+    return res.status(400).json({error:"Invalid unit."});
+
+  if(!Number.isFinite(minQuantity) || !Number.isFinite(maxQuantity) ||
+     minQuantity<=0 || maxQuantity<minQuantity)
+    return res.status(400).json({error:"Enter a valid minimum and maximum quantity."});
+
+  const info=db.prepare(`
+    INSERT INTO products(name,description,price,unit,min_quantity,max_quantity)
+    VALUES(?,?,?,?,?,?)
+  `).run(name,description,price,unit,minQuantity,maxQuantity);
+
+  res.status(201).json(
+    safeProduct(db.prepare("SELECT * FROM products WHERE id=?").get(info.lastInsertRowid))
+  );
+});
   const name=cleanText(req.body?.name,100), description=cleanText(req.body?.description,300);
   const price=Number(req.body?.price), unit=cleanText(req.body?.unit,12)||"kg";
   if(!name || !Number.isFinite(price) || price<0 || price>100000) return res.status(400).json({error:"Enter a product name and valid price."});
@@ -187,6 +239,38 @@ app.post("/api/admin/products",adminOnly,(req,res)=>{
   res.status(201).json(safeProduct(db.prepare("SELECT * FROM products WHERE id=?").get(info.lastInsertRowid)));
 });
 app.patch("/api/admin/products/:id",adminOnly,(req,res)=>{
+  const id=Number(req.params.id);
+  const name=cleanText(req.body?.name,100);
+  const description=cleanText(req.body?.description,300);
+  const price=Number(req.body?.price);
+  const unit=cleanText(req.body?.unit,12)||"kg";
+  const minQuantity=Number(req.body?.min_quantity);
+  const maxQuantity=Number(req.body?.max_quantity);
+  const active=req.body?.active===false?0:1;
+  const allowedUnits=["kg","gram","piece","dozen"];
+
+  if(!Number.isInteger(id)||!name||!Number.isFinite(price)||price<0)
+    return res.status(400).json({error:"Invalid product details."});
+
+  if(!allowedUnits.includes(unit))
+    return res.status(400).json({error:"Invalid unit."});
+
+  if(!Number.isFinite(minQuantity)||!Number.isFinite(maxQuantity)||
+     minQuantity<=0||maxQuantity<minQuantity)
+    return res.status(400).json({error:"Invalid quantity range."});
+
+  const info=db.prepare(`
+    UPDATE products
+    SET name=?,description=?,price=?,unit=?,
+        min_quantity=?,max_quantity=?,active=?
+    WHERE id=?
+  `).run(name,description,price,unit,minQuantity,maxQuantity,active,id);
+
+  if(!info.changes)
+    return res.status(404).json({error:"Product not found."});
+
+  res.json({ok:true});
+});
   const id=Number(req.params.id), name=cleanText(req.body?.name,100), description=cleanText(req.body?.description,300);
   const price=Number(req.body?.price), unit=cleanText(req.body?.unit,12)||"kg", active=req.body?.active===false?0:1;
   if(!Number.isInteger(id)||!name||!Number.isFinite(price)||price<0) return res.status(400).json({error:"Invalid product details."});
