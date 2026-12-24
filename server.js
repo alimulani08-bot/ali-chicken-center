@@ -8,6 +8,7 @@ const Database = require("better-sqlite3");
 const path = require("path");
 
 const app = express();
+app.set("trust proxy", 1);
 const PORT = Number(process.env.PORT || 3000);
 const db = new Database(path.join(__dirname, "shop.sqlite"));
 db.pragma("journal_mode = WAL");
