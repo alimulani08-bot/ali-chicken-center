@@ -13,14 +13,7 @@ const PORT = Number(process.env.PORT || 3000);
 const db = new Database(path.join(__dirname, "shop.sqlite"));
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
-// Add quantity range fields to existing products table
-const productColumns = db.prepare("PRAGMA table_info(products)").all();
-if (!productColumns.some(c => c.name === "min_quantity")) {
-  db.exec("ALTER TABLE products ADD COLUMN min_quantity REAL NOT NULL DEFAULT 0.5");
-}
-if (!productColumns.some(c => c.name === "max_quantity")) {
-  db.exec("ALTER TABLE products ADD COLUMN max_quantity REAL NOT NULL DEFAULT 10");
-}
+
 db.exec(`
 CREATE TABLE IF NOT EXISTS admins (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -62,7 +55,16 @@ CREATE TABLE IF NOT EXISTS order_items (
   line_total REAL NOT NULL
 );
 `);
+// Add quantity range fields to existing products table
+const productColumns = db.prepare("PRAGMA table_info(products)").all();
 
+if (!productColumns.some(c => c.name === "min_quantity")) {
+  db.exec("ALTER TABLE products ADD COLUMN min_quantity REAL NOT NULL DEFAULT 0.5");
+}
+
+if (!productColumns.some(c => c.name === "max_quantity")) {
+  db.exec("ALTER TABLE products ADD COLUMN max_quantity REAL NOT NULL DEFAULT 10");
+}
 const adminUser = process.env.ADMIN_USERNAME || "admin";
 const adminPass = process.env.ADMIN_PASSWORD || "change-this-before-launch";
 if (!db.prepare("SELECT id FROM admins WHERE username=?").get(adminUser)) {
