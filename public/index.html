@@ -8,4 +8,20 @@
 <footer>© <span id="year"></span> Ali Chicken Centre · <a href="/admin">Admin login</a></footer>
 <div class="shade" id="shade" onclick="if(event.target===this)closeCart()"><div class="drawer"><div class="drawer-head"><h2>Your cart</h2><button class="x" onclick="closeCart()">×</button></div><div id="cartItems"></div><div class="cart-total">Total <b id="cartTotal">₹0</b></div><button class="btn full" onclick="checkout()">Continue to checkout</button></div></div>
 <div class="shade" id="checkoutShade"><div class="drawer"><div class="drawer-head"><h2>Place your order</h2><button class="x" onclick="closeCheckout()">×</button></div><form id="orderForm"><label>Your name<input name="customerName" required maxlength="100"></label><label>Mobile number<input name="phone" required inputmode="tel" placeholder="10-digit mobile number"></label><label>Fulfilment<select name="fulfilment"><option value="delivery">Home delivery</option><option value="pickup">Shop pickup</option></select></label><label id="addressField">Delivery address<textarea name="address" rows="3"></textarea></label><label>Payment method<select name="paymentMethod"><option value="upi">Online UPI</option><option value="cod">Cash on delivery / pickup</option></select></label><p class="hint" id="feeHint"></p><button class="btn full" type="submit">Place order</button></form><div id="orderResult"></div></div></div>
-<script src="/app.js"></script></body></html>
+<script src="/app.js"></script>  
+<section class="owner-contact">
+  <h2>Ali Chicken Centre</h2>
+  <p>Owner: Aalam Mulani</p>
+
+  <p>
+    Mobile:
+    <a href="tel:7028781559">7028781559</a>
+  </p>
+
+  <p>
+    WhatsApp:
+    <a href="https://wa.me/9188569810318">
+      8856980318
+    </a>
+  </p>
+</section></body></html>
